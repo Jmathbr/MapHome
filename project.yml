@@ -1,0 +1,33 @@
+name: MapHome
+options:
+  bundleIdPrefix: com.maphome
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  MapHome:
+    type: application
+    platform: iOS
+    sources:
+      - MapHome
+    info:
+      path: MapHome/Info.plist
+      properties:
+        CFBundleDisplayName: MapHome
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        CFBundleDevelopmentRegion: pt-BR
+        LSRequiresIPhoneOS: true
+        NSCameraUsageDescription: "A câmera e o LiDAR são usados para medir os cômodos e desenhar a planta."
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maphome.app
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  MapHome:
+    build:
+      targets:
+        MapHome: all
