@@ -185,7 +185,7 @@ struct RoomSheet: View {
                 text: Binding(
                     get: { visit.plan.rooms.first { $0.id == roomID }?.notes ?? "" },
                     set: { text in
-                        if let index { visit.plan.rooms[index].notes = text.isEmpty ? nil : text }
+                        visit.plan.rooms[index].notes = text.isEmpty ? nil : text
                     }
                 )
             )
