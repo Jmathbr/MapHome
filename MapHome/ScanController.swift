@@ -71,7 +71,7 @@ final class ScanController: ObservableObject {
         guard phase == .preparing else { return }
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             canContinue = false
-            phase = .failed("O MapHome precisa da câmera. Libere em Ajustes › Apps › MapHome.")
+            phase = .failed("O Metragem precisa da câmera. Libere em Ajustes › Apps › Metragem.")
             return
         }
         scanRoom()

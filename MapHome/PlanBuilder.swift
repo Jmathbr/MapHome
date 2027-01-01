@@ -38,16 +38,54 @@ enum PlanBuilder {
     ) -> FloorPlan {
         // O eixo do escaneamento depende de como o celular estava apontado no
         // início; giramos tudo para as paredes ficarem retas no papel.
-        let angle = dominantAngle(of: walls.map { segment($0, angle: 0) })
+        let angle = Geometry.dominantAngle(of: walls.map { segment($0, angle: 0) })
+
+        // Altura do chão de cada andar, para saber onde começam janelas e armários.
+        var floors: [Int: Double] = [:]
+        for wall in walls {
+            let base = baseHeight(wall.transform, wall.dimensions)
+            floors[wall.story] = min(floors[wall.story] ?? base, base)
+        }
+        func elevation(_ transform: simd_float4x4, _ dimensions: simd_float3, _ story: Int) -> Double? {
+            guard let floor = floors[story] else { return nil }
+            let value = baseHeight(transform, dimensions) - floor
+            return value < 0.1 ? 0 : value
+        }
 
         return FloorPlan(
-            rooms: rooms.enumerated().map { planRoom($0.element, index: $0.offset, angle: angle) },
+            rooms: numbered(rooms.enumerated().map { planRoom($0.element, index: $0.offset, angle: angle) }),
             walls: walls.map { segment($0, angle: angle) },
             doors: doors.map { segment($0, angle: angle) },
-            windows: windows.map { segment($0, angle: angle) },
+            windows: windows.map { window in
+                var result = segment(window, angle: angle)
+                result.bottom = elevation(window.transform, window.dimensions, window.story)
+                return result
+            },
             openings: openings.map { segment($0, angle: angle) },
-            items: objects.map { planItem($0, angle: angle) }
+            items: objects.map { object in
+                var result = planItem(object, angle: angle)
+                result.bottom = elevation(object.transform, object.dimensions, object.story)
+                return result
+            }
         )
+    }
+
+    private static func baseHeight(_ transform: simd_float4x4, _ dimensions: simd_float3) -> Double {
+        Double(transform.columns.3.y - dimensions.y / 2)
+    }
+
+    /// Dois quartos viram "Quarto 1" e "Quarto 2", para dar para distinguir.
+    private static func numbered(_ rooms: [PlanRoom]) -> [PlanRoom] {
+        var totals: [String: Int] = [:]
+        for room in rooms { totals[room.name, default: 0] += 1 }
+        var used: [String: Int] = [:]
+        return rooms.map { room in
+            guard totals[room.name, default: 0] > 1 else { return room }
+            used[room.name, default: 0] += 1
+            var result = room
+            result.name = "\(room.name) \(used[room.name, default: 1])"
+            return result
+        }
     }
 
     // MARK: - Geometria
@@ -112,7 +150,7 @@ enum PlanBuilder {
             return corners.map { project($0, floor.transform, angle: angle) }
         }
 
-        let area = outlines.map { polygonArea($0) }.reduce(0, +)
+        let area = outlines.map { Geometry.polygonArea($0) }.reduce(0, +)
         let walls = room.walls.map { segment($0, angle: angle) }
         var reference: [PlanPoint] = outlines.flatMap { $0 }
         if reference.isEmpty { reference = walls.flatMap { [$0.a, $0.b] } }
@@ -126,29 +164,6 @@ enum PlanBuilder {
             center: average(reference),
             story: room.story
         )
-    }
-
-    /// Direção predominante das paredes, módulo 90°, ponderada pelo comprimento.
-    static func dominantAngle(of walls: [PlanSegment]) -> Double {
-        var sine = 0.0
-        var cosine = 0.0
-        for wall in walls {
-            let angle = atan2(wall.b.y - wall.a.y, wall.b.x - wall.a.x)
-            sine += wall.length * sin(4 * angle)
-            cosine += wall.length * cos(4 * angle)
-        }
-        return atan2(sine, cosine) / 4
-    }
-
-    static func polygonArea(_ points: [PlanPoint]) -> Double {
-        guard points.count >= 3 else { return 0 }
-        var sum = 0.0
-        for index in points.indices {
-            let current = points[index]
-            let next = points[(index + 1) % points.count]
-            sum += current.x * next.y - next.x * current.y
-        }
-        return abs(sum) / 2
     }
 
     private static func average(_ points: [PlanPoint]) -> PlanPoint {

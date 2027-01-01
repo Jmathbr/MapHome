@@ -1,85 +1,56 @@
-import RoomPlan
 import SwiftUI
 
 @main
 struct MapHomeApp: App {
     @StateObject private var store = VisitStore()
+    @StateObject private var preferences = Preferences()
 
     var body: some Scene {
         WindowGroup {
-            VisitListView().environmentObject(store)
+            RootView()
+                .environmentObject(store)
+                .environmentObject(preferences)
+                .preferredColorScheme(preferences.colorScheme)
+                .tint(Theme.link)
         }
     }
 }
 
-struct VisitListView: View {
+struct RootView: View {
+    private enum Tab { case home, settings }
+
     @EnvironmentObject private var store: VisitStore
-    @State private var askingName = false
-    @State private var newName = ""
+    @EnvironmentObject private var preferences: Preferences
+    @State private var tab: Tab = .home
+    @State private var path: [UUID] = []
+    @State private var choosesScan = false
+    @State private var nextScan: Visit?
     @State private var scanning: Visit?
-    @State private var deleting: Visit?
+    @State private var lastScan: UUID?
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(store.visits) { visit in
-                    NavigationLink(value: visit.id) {
-                        VStack(alignment: .leading) {
-                            Text(visit.name).font(.headline)
-                            Text(subtitle(visit)).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .swipeActions {
-                        Button("Apagar") { deleting = visit }.tint(.red)
-                    }
+        NavigationStack(path: $path) {
+            ZStack(alignment: .bottom) {
+                if tab == .home {
+                    HomeView { path.append($0) }
+                } else {
+                    SettingsView()
                 }
+                navigation
             }
-            .overlay {
-                if store.visits.isEmpty {
-                    ContentUnavailableView(
-                        "Nenhuma visita",
-                        systemImage: "house",
-                        description: Text(RoomCaptureSession.isSupported
-                                          ? "Toque em + para escanear o primeiro imóvel."
-                                          : "Este aparelho não tem o sensor LiDAR necessário.")
-                    )
-                }
-            }
-            .navigationTitle("Visitas")
+            .background(Theme.paper.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { id in
                 if let visit = store.visits.first(where: { $0.id == id }) {
-                    VisitDetailView(visit: visit)
+                    VisitDetailView(visit: visit, start: preferences.start)
                 }
             }
-            .toolbar {
-                Button {
-                    newName = ""
-                    askingName = true
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .disabled(!RoomCaptureSession.isSupported)
-            }
-            .alert("Novo imóvel", isPresented: $askingName) {
-                TextField("Endereço ou apelido", text: $newName)
-                Button("Cancelar", role: .cancel) {}
-                Button("Escanear") {
-                    let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    scanning = Visit(name: name.isEmpty ? "Imóvel sem nome" : name)
-                }
-            }
-            .confirmationDialog(
-                "Apagar esta visita?",
-                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                titleVisibility: .visible,
-                presenting: deleting
-            ) { visit in
-                Button("Apagar \(visit.name)", role: .destructive) { store.delete(visit) }
-            } message: { _ in
-                Text("A planta, o modelo 3D e as anotações serão perdidos.")
-            }
-            .fullScreenCover(item: $scanning) { ScanView(visit: $0) }
         }
+        .foregroundStyle(Theme.ink)
+        .sheet(isPresented: $choosesScan, onDismiss: startScan) {
+            NewScanSheet { nextScan = $0 }.sheetStyle()
+        }
+        .fullScreenCover(item: $scanning, onDismiss: openLastScan) { ScanView(visit: $0) }
         .alert(
             "Atenção",
             isPresented: Binding(
@@ -93,9 +64,32 @@ struct VisitListView: View {
         }
     }
 
-    private func subtitle(_ visit: Visit) -> String {
-        var text = visit.date.formatted(date: .abbreviated, time: .shortened)
-        if visit.plan.totalArea > 0 { text += " · \(Format.area(visit.plan.totalArea))" }
-        return text
+    private var navigation: some View {
+        HStack(spacing: 4) {
+            DockButton(title: "Espaços", icon: "house", isOn: tab == .home) { tab = .home }
+            DockButton(title: "Escanear", icon: "viewfinder", isMain: true) { choosesScan = true }
+            DockButton(title: "Configurações", icon: "slider.horizontal.3", isOn: tab == .settings) { tab = .settings }
+        }
+        .padding(6)
+        .glass(26)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    /// A câmera só abre depois que a folha terminou de fechar.
+    private func startScan() {
+        guard let visit = nextScan else { return }
+        nextScan = nil
+        lastScan = visit.id
+        scanning = visit
+    }
+
+    private func openLastScan() {
+        guard let id = lastScan else { return }
+        lastScan = nil
+        if store.visits.contains(where: { $0.id == id }) {
+            tab = .home
+            path = [id]
+        }
     }
 }

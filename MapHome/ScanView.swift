@@ -31,7 +31,8 @@ struct ScanView: View {
                         .buttonStyle(.bordered)
                         .disabled(controller.phase == .merging)
                     Spacer()
-                    Text("Cômodos: \(controller.rooms.count)")
+                    Text(visit.isSingleRoom ? visit.name : "Cômodos: \(controller.rooms.count)")
+                        .lineLimit(1)
                         .font(.subheadline.bold())
                         .padding(8)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -65,8 +66,7 @@ struct ScanView: View {
 
         case .scanning:
             Button("Concluir este cômodo") { controller.finishRoom() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(MainButtonStyle())
 
         case .processing:
             ProgressView("Processando o cômodo…").panel()
@@ -77,11 +77,15 @@ struct ScanView: View {
         case .reviewing:
             VStack(spacing: 12) {
                 if controller.canContinue {
-                    Text("Vá até o próximo cômodo sem bloquear o celular nem sair do app.")
+                    Text(visit.isSingleRoom
+                         ? "Cômodo medido. Finalize para ver a planta."
+                         : "Vá até o próximo cômodo sem bloquear o celular nem sair do app.")
                         .font(.footnote)
                         .multilineTextAlignment(.center)
-                    Button("Escanear próximo cômodo") { controller.scanRoom() }
-                        .buttonStyle(.bordered)
+                    if !visit.isSingleRoom {
+                        Button("Escanear próximo cômodo") { controller.scanRoom() }
+                            .buttonStyle(.bordered)
+                    }
                     Button("Refazer este cômodo") { controller.redoLastRoom() }
                         .buttonStyle(.bordered)
                 } else {
@@ -109,7 +113,7 @@ struct ScanView: View {
     }
 
     private var interruptedText: some View {
-        Text("O app saiu da tela e perdeu a posição. Finalize com os cômodos já feitos; para os outros, crie uma nova visita.")
+        Text("O app saiu da tela e perdeu a posição. Finalize com os cômodos já feitos; para os outros, faça um novo escaneamento.")
             .font(.footnote)
             .multilineTextAlignment(.center)
     }
@@ -118,21 +122,26 @@ struct ScanView: View {
         Button("Finalizar e ver a planta") {
             Task { await finish() }
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        .buttonStyle(MainButtonStyle())
     }
 
     /// Salva a cada cômodo, para uma falha não custar a visita inteira.
     private func saveProgress() {
         guard !controller.rooms.isEmpty else { return }
-        visit.plan = PlanBuilder.build(from: controller.rooms)
+        setPlan(PlanBuilder.build(from: controller.rooms))
         store.save(visit)
         store.saveRawRooms(controller.rooms, for: visit.id)
     }
 
+    /// Em um cômodo avulso, o cômodo leva o nome que o usuário escolheu.
+    private func setPlan(_ plan: FloorPlan) {
+        visit.plan = plan
+        if visit.isSingleRoom, visit.plan.rooms.count == 1 { visit.plan.rooms[0].name = visit.name }
+    }
+
     private func finish() async {
         if let structure = await controller.merge() {
-            visit.plan = PlanBuilder.build(from: structure)
+            setPlan(PlanBuilder.build(from: structure))
             store.save(visit)
             store.saveModel(for: visit.id) { try structure.export(to: $0) }
         } else {

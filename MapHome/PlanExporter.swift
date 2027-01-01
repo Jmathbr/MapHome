@@ -65,15 +65,22 @@ private struct PlanPage: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(visit.name).font(.system(size: 18, weight: .bold))
             Text(subtitle).font(.system(size: 10))
-            PlanCanvas(plan: plan, layers: layers)
-            ForEach(plan.rooms) { room in
+            PlanCanvas(plan: plan, layers: printLayers)
+            ForEach(plan.roomsBySize) { room in
                 Text(RoomSummary.text(for: room)).font(.system(size: 9))
             }
-            Text("Medidas aproximadas, obtidas com o LiDAR do iPhone. Não substitui levantamento técnico.")
+            Text("Medidas aproximadas, obtidas com o LiDAR do iPhone. Número sublinhado foi corrigido à mão. Não substitui levantamento técnico.")
                 .font(.system(size: 7))
         }
         .foregroundColor(.black)
         .padding(28)
+    }
+
+    /// A quantidade de fotos só interessa dentro do app.
+    private var printLayers: PlanLayers {
+        var result = layers
+        result.media = false
+        return result
     }
 
     private var subtitle: String {
@@ -87,8 +94,11 @@ private struct PlanPage: View {
 enum RoomSummary {
     static func text(for room: PlanRoom) -> String {
         var parts = [room.name]
-        if let area = room.area { parts.append(Format.area(area)) }
-        if let height = room.ceilingHeight { parts.append("pé-direito \(Format.meters(height))") }
+        if let width = room.width, let depth = room.depth {
+            parts.append("\(Format.number(width)) × \(Format.meters(depth))")
+        }
+        if let area = room.measuredArea { parts.append(Format.area(area)) }
+        if let height = room.height { parts.append("pé-direito \(Format.meters(height))") }
         return parts.joined(separator: " · ")
     }
 }

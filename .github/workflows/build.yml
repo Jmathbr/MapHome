@@ -14,6 +14,27 @@ permissions:
   contents: read
 
 jobs:
+  # Rápido, sem fila de Mac: lê todo o código e confere as contas da planta.
+  conferir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Conferir a escrita do código
+        run: swiftc -parse MapHome/*.swift
+
+      - name: Conferir as contas
+        run: |
+          mkdir conferencia
+          swiftc -swift-version 5 -parse-as-library -emit-module -emit-library -module-name Combine \
+            verificacao/Combine.swift -emit-module-path conferencia/Combine.swiftmodule -o conferencia/libCombine.so
+          swiftc -swift-version 5 -I conferencia -L conferencia -lCombine \
+            -Xlinker -rpath -Xlinker "$PWD/conferencia" -o conferencia/conferir \
+            MapHome/Models.swift MapHome/Geometry.swift MapHome/Corrections.swift MapHome/Planner.swift \
+            verificacao/main.swift
+          conferencia/conferir
+
   ipa:
     runs-on: ${{ inputs.mac }}
     timeout-minutes: 30
@@ -40,11 +61,11 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/MapHome.app Payload/
-          zip -qry MapHome.ipa Payload
+          zip -qry Metragem.ipa Payload
 
       - uses: actions/upload-artifact@v7
         with:
-          name: MapHome-ipa
-          path: MapHome.ipa
+          name: Metragem-ipa
+          path: Metragem.ipa
           if-no-files-found: error
           retention-days: 7
